@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'login_page.dart';
-void main() {
+
+Future<void> main() async {
+  // Tiyaking naka-initialize ang Flutter bindings bago kumonekta sa Supabase
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Koneksyon papunta sa iyong Supabase project
+  await Supabase.initialize(
+    url: 'https://qjshenmzogmjscnuermi.supabase.co',
+    publishableKey: 'sb_publishable_y1Z021cOqQ-SNGdeqeLGnw_pOznTqdD',
+  );
+
   runApp(const MyApp());
 }
 

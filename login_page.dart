@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'menu_page.dart';
+import 'profile_page.dart';
+import 'register_page.dart';
 import 'staff_page.dart';
+import 'supabase_service.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -10,28 +13,46 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  // Text controllers para sa inputs
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
   // Role: 'Student' o 'Staff'
   String _selectedRole = 'Student';
-
-  // Toggle para itago o ipakita ang password
   bool _isPasswordHidden = true;
-
-  // Loading state
   bool _isLoading = false;
 
-  // Login handler
-  void _handleLogin() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+  // Login handler gamit ang Supabase 'accounts' table
+  Future<void> _handleLogin() async {
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Pakilagay ang iyong Email/ID at Password'),
+          content: Text('Pakilagay ang iyong Email at Password'),
+          // Kulay pula na background para sa validation error
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_selectedRole == 'Student' && !email.contains('@gbox')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gbox account (@gbox...) ang gamitin para sa Student login.'),
+          // Kulay pula para sa maling email format ng Student
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_selectedRole == 'Staff' && !email.endsWith('@gmail.com')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gmail account (@gmail.com) ang gamitin para sa Staff login.'),
+          // Kulay pula para sa maling email format ng Staff
           backgroundColor: Colors.red,
         ),
       );
@@ -40,29 +61,76 @@ class _LoginPageState extends State<LoginPage> {
 
     setState(() => _isLoading = true);
 
-    await Future.delayed(const Duration(milliseconds: 600));
+    try {
+      // Hanapin sa Supabase 'accounts' table ang tugmang role, email, at password
+      final matchedAccount = await supabase
+          .from('accounts')
+          .select()
+          .eq('role', _selectedRole)
+          .eq('email', email)
+          .eq('password', password)
+          .maybeSingle();
 
-    if (!mounted) return;
-    setState(() => _isLoading = false);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    if (_selectedRole == 'Staff') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const StaffPage()),
+      if (matchedAccount == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Maling email o password, o mag-Create Account muna.'),
+            // Kulay pula kapag hindi nahanap ang account o mali ang password
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      if (_selectedRole == 'Staff') {
+        // I-load ang detalye ng naka-login na Staff at ang pangalan ng kanyang tindahan
+        final savedStore = (matchedAccount['store_name'] ?? '').toString().trim();
+        currentStaffProfile['email'] = matchedAccount['email'] ?? email;
+        currentStaffProfile['name'] = matchedAccount['name'] ?? 'Staff';
+        currentStaffProfile['storeName'] =
+            savedStore.isNotEmpty ? savedStore : (matchedAccount['name'] ?? 'My Store');
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const StaffPage()),
+        );
+      } else {
+        // I-load ang detalye ng naka-login na estudyante papunta sa Profile
+        currentStudentProfile['email'] = matchedAccount['email'] ?? email;
+        currentStudentProfile['name'] = matchedAccount['name'] ?? 'Student';
+        currentStudentProfile['studentId'] = matchedAccount['student_id'] ?? '';
+        currentStudentProfile['course'] = matchedAccount['course'] ?? '';
+        currentStudentProfile['phone'] = matchedAccount['phone'] ?? '';
+        currentStudentProfile['avatarUrl'] = matchedAccount['avatar_url'] ?? '';
+        currentStudentProfile['imageBytes'] = null;
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const MenuPage()),
+        );
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Welcome ${matchedAccount['name']} ($_selectedRole)!'),
+          // Kulay berde para sa matagumpay na login
+          backgroundColor: Colors.green,
+        ),
       );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const MenuPage()),
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Hindi makakonekta sa Supabase: $e'),
+          // Kulay pula kapag nag-error ang network o database
+          backgroundColor: Colors.red,
+        ),
       );
     }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Maligayang pagdating bilang $_selectedRole!'),
-        backgroundColor: Colors.green,
-      ),
-    );
   }
 
   @override
@@ -75,6 +143,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Kulay puting background ng login screen
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Center(
@@ -115,10 +184,10 @@ class _LoginPageState extends State<LoginPage> {
 
                 // Subtitle
                 Text(
-                  'Order fresh food anytime, anywhere!',
+                  'Canteen Food Ordering',
                   style: TextStyle(
                     fontSize: 14,
-                    // Kulay abo para sa subtitle
+                    // grey subtitle text
                     color: Colors.grey.shade600,
                   ),
                 ),
@@ -222,17 +291,17 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 24),
 
-                // Email / Student ID field
+                // Email field: Gbox para sa Student, Gmail para sa Staff
                 TextField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
                     labelText: _selectedRole == 'Student'
-                        ? 'Student ID / Email'
-                        : 'Staff Email',
+                        ? 'Student Gbox Account'
+                        : 'Staff Gmail Account',
                     hintText: _selectedRole == 'Student'
-                        ? 'student@canteen.com'
-                        : 'staff@canteen.com',
+                        ? 'student@gbox.edu.ph'
+                        : 'staff@gmail.com',
                     // Kulay orange para sa field icon
                     prefixIcon: const Icon(Icons.person_outline, color: Colors.orange),
                     border: OutlineInputBorder(
@@ -318,22 +387,46 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: 16),
 
-                // Guest / quick access button
-                TextButton(
-                  onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (context) => const MenuPage()),
-                    );
-                  },
-                  child: Text(
-                    'Pumasok bilang Guest (Tingnan lang ang Menu)',
-                    style: TextStyle(
-                      // Kulay orange para sa guest text button
-                      color: Colors.orange.shade800,
-                      fontWeight: FontWeight.w600,
+                // Create Account button papunta sa RegisterPage
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Wala pang account? ',
+                      style: TextStyle(
+                        // Kulay abo para sa regular text
+                        color: Colors.grey.shade700,
+                      ),
                     ),
-                  ),
+                    TextButton(
+                      onPressed: () async {
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => RegisterPage(
+                              initialRole: _selectedRole,
+                            ),
+                          ),
+                        );
+
+                        if (result is Map<String, dynamic>) {
+                          setState(() {
+                            _selectedRole = result['role'] ?? _selectedRole;
+                            _emailController.text = result['email'] ?? '';
+                            _passwordController.clear();
+                          });
+                        }
+                      },
+                      child: const Text(
+                        'Create Account',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          // Kulay orange para sa Create Account link
+                          color: Colors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
